@@ -99,36 +99,61 @@ def cmd_init(path):
     return 0
 
 
-def cmd_entry(path, kind, text):
+def shield_ledger_lines(text):
+    """Entry text that cannot forge the diary's own structure: a line
+    inside an entry that starts with GENERATION: or ## is quoted with
+    a leading space, so the ledger and the counts only ever move
+    through the commands that are supposed to move them."""
+    shielded = []
+    for line in text.split("\n"):
+        if line.startswith(("GENERATION:", "## ")):
+            shielded.append(" " + line)
+        else:
+            shielded.append(line)
+    return "\n".join(shielded)
+
+
+def with_diary(path, action):
+    """Run action(diary_text) against the diary at path; NOT-RUN
+    (exit 2) when the diary cannot be read."""
     diary = read_or_report(path)
     if diary is None:
         return 2
+    return action(diary)
+
+
+def record_entry(path, diary, kind, text):
     gen = generation(diary)
     mark = {"note": "ENTRY", "win": "WIN", "mistake": "MISTAKE"}[kind]
-    append(path, "\n## %s - [%s] Generation %d\n%s\n" % (now(), mark, gen,
-                                                         text))
+    append(path, "\n## %s - [%s] Generation %d\n%s\n"
+           % (now(), mark, gen, shield_ledger_lines(text)))
     print("%s recorded in Generation %d - the diary keeps it" % (mark, gen))
     return 0
 
 
-def cmd_succeed(path, reason, name):
-    diary = read_or_report(path)
-    if diary is None:
-        return 2
+def cmd_entry(path, kind, text):
+    return with_diary(path, lambda diary: record_entry(path, diary,
+                                                       kind, text))
+
+
+def record_succession(path, diary, reason, name):
     gen = generation(diary) + 1
     append(path, "\nGENERATION: %d\n\n## %s - Generation %d takes over\n"
            "Reason: %s\nI am %s. I have read this diary in full, "
            "including the mistakes. I verify state from the sources, "
-           "not from my predecessor's claims.\n" % (gen, now(), gen,
-                                                    reason, name))
+           "not from my predecessor's claims.\n"
+           % (gen, now(), gen, shield_ledger_lines(reason),
+              shield_ledger_lines(name)))
     print("Generation %d takes over - the ledger never resets" % gen)
     return 0
 
 
-def cmd_status(path):
-    diary = read_or_report(path)
-    if diary is None:
-        return 2
+def cmd_succeed(path, reason, name):
+    return with_diary(path, lambda diary: record_succession(path, diary,
+                                                            reason, name))
+
+
+def report_status(diary):
     headings = count(diary, "## ")
     entries = headings - count(diary, "GENERATION")
     wins = headings and sum(
@@ -157,7 +182,7 @@ def main(argv):
         if cmd == "succeed" and len(argv) == 5:
             return cmd_succeed(path, argv[3], argv[4])
         if cmd == "status":
-            return cmd_status(path)
+            return with_diary(path, report_status)
         if cmd == "read":
             print(read(path))
             return 0
