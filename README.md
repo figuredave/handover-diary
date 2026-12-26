@@ -1,5 +1,7 @@
 # HANDOVER DIARY — the honest record that outlives the worker
 
+*Technical name: Append-only handover & postmortem log.*
+
 ![Handover Diary](handover-diary.png)
 
 
