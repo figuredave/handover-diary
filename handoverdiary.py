@@ -57,6 +57,15 @@ def read(path):
         return f.read()
 
 
+def read_or_report(path):
+    """Read the diary text, or print the NOT-RUN line and return None."""
+    try:
+        return read(path)
+    except Exception as exc:
+        print("NOT-RUN: could not read the diary (%s)" % exc)
+        return None
+
+
 def generation(text):
     gen = 0
     for line in text.splitlines():
@@ -64,6 +73,8 @@ def generation(text):
             try:
                 gen = int(line.split(":", 1)[1].strip())
             except ValueError:
+                # A GENERATION line that does not parse is skipped,
+                # never fatal: the last good reading stands.
                 pass
     return gen
 
@@ -89,10 +100,8 @@ def cmd_init(path):
 
 
 def cmd_entry(path, kind, text):
-    try:
-        diary = read(path)
-    except Exception as exc:
-        print("NOT-RUN: could not read the diary (%s)" % exc)
+    diary = read_or_report(path)
+    if diary is None:
         return 2
     gen = generation(diary)
     mark = {"note": "ENTRY", "win": "WIN", "mistake": "MISTAKE"}[kind]
@@ -103,10 +112,8 @@ def cmd_entry(path, kind, text):
 
 
 def cmd_succeed(path, reason, name):
-    try:
-        diary = read(path)
-    except Exception as exc:
-        print("NOT-RUN: could not read the diary (%s)" % exc)
+    diary = read_or_report(path)
+    if diary is None:
         return 2
     gen = generation(diary) + 1
     append(path, "\nGENERATION: %d\n\n## %s - Generation %d takes over\n"
@@ -119,18 +126,19 @@ def cmd_succeed(path, reason, name):
 
 
 def cmd_status(path):
-    try:
-        diary = read(path)
-    except Exception as exc:
-        print("NOT-RUN: could not read the diary (%s)" % exc)
+    diary = read_or_report(path)
+    if diary is None:
         return 2
+    headings = count(diary, "## ")
+    entries = headings - count(diary, "GENERATION")
+    wins = headings and sum(
+        1 for line in diary.splitlines() if "[WIN]" in line)
+    mistakes = sum(
+        1 for line in diary.splitlines() if "[MISTAKE]" in line)
     print("HANDOVER DIARY - status")
     print("generation: %d" % generation(diary))
     print("entries: %d | wins: %d | mistakes: %d"
-          % (count(diary, "## ") - count(diary, "GENERATION"),
-             count(diary, "## ") and sum(
-                 1 for ln in diary.splitlines() if "[WIN]" in ln),
-             sum(1 for ln in diary.splitlines() if "[MISTAKE]" in ln)))
+          % (entries, wins, mistakes))
     print("the diary is never trimmed - %d bytes of honest record"
           % len(diary))
     return 0
